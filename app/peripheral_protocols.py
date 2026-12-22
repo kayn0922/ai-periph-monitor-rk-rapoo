@@ -25,6 +25,7 @@ import eweadn_s9
 import log_devices_20261122 as log_devices
 import ninjutso_sora
 import valkyrie_m3
+import rk_rapoo_battery as rk_rapoo
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,8 @@ CATALOG = {
     (0x3151, 0x5038): Profile('akko', 'Akko / MonsGeek 2.4G 键盘'),
     (0x388D, 0x0025): Profile('lofree', '洛斐 Lofree Hyzen 键盘'),
     (0x372E, 0x1019): Profile('rk', 'RK Royal Kludge M3 鼠标'),
+    rk_rapoo.RK_ID: Profile('rk_rapoo_258a_0150', rk_rapoo.RK_NAME),
+    rk_rapoo.RAPOO_ID: Profile('rapoo_24ae_1870', rk_rapoo.RAPOO_NAME),
     (0x320F, 0x706E): Profile('hecate', '漫步者电竞 HECATE G3M Pro 鼠标'),
 }
 for _pid, (_mouse, _name) in dt.MODELS.items():
@@ -80,6 +83,9 @@ for _pid in (0xFEF8, 0xFEF9, 0xFEFA, 0xFEFC, 0xFEFD, 0xFEFE):
 
 
 def profile_for(iface):
+    rk_rapoo_profile = rk_rapoo.profile_for(iface)
+    if rk_rapoo_profile is not None:
+        return Profile(rk_rapoo_profile.protocol, rk_rapoo_profile.name)
     if machenike_m7.is_original_sora(iface):
         return Profile('machenike_m7', machenike_m7.SORA_NAME)
     if ((iface.vid, iface.pid) == log_devices.RK_R75_RECEIVER
@@ -94,6 +100,8 @@ def matches_interface(iface):
     p = profile_for(iface)
     if not p:
         return False
+    if p.protocol in ('rk_258a_0150', 'rapoo_24ae_1870'):
+        return rk_rapoo.matches(iface, p.protocol)
     page, usage = iface.usage_page, iface.usage
     if p.protocol == 'valkyrie_m3':
         return valkyrie_m3.matches(iface)
@@ -370,6 +378,8 @@ def read(iface, result_type):
     profile = profile_for(iface)
     if not profile:
         return None
+    if profile.protocol in ('rk_rapoo_258a_0150', 'rapoo_24ae_1870'):
+        return rk_rapoo.read(iface, result_type)
     extra = {'model_name': profile.model}
     if profile.protocol == 'mchose_headset':
         extra['model_name'] = mh.model_name(iface)

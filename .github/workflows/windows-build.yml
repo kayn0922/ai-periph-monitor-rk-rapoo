@@ -1,0 +1,48 @@
+name: Windows desktop build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python with Tk
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Verify Python, Tcl and Tk
+        shell: pwsh
+        run: |
+          python -c "import sys, tkinter; t=tkinter.Tcl(); print(sys.version); print('Tcl', t.eval('info patchlevel')); print('Tcl library', t.eval('info library')); root=tkinter.Tk(); root.withdraw(); print('Tk', root.tk.call('package', 'provide', 'Tk')); root.destroy()"
+      - name: Run offline test suites
+        run: python scripts/run_tests.py
+      - name: Build UI executable
+        run: python app/build_ui_exe.py --output-dir release
+      - name: Verify executable and upload artifact
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem release -Filter '*.exe' | Select-Object -First 1
+          if ($null -eq $exe) { throw 'Build did not produce an executable.' }
+          if ($exe.Length -le 0) { throw 'Built executable is empty.' }
+          Write-Host "Artifact: $($exe.FullName) ($($exe.Length) bytes)"
+      - name: Upload portable executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: rk-rapoo-windows-x64
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30

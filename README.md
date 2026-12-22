@@ -1,4 +1,6 @@
-# ai-periph-monitor · 无线外设电量监视器
+# ai-periph-monitor · RK / Rapoo 独立适配 fork
+
+此仓库基于 [Xueluoa1/ai-periph-monitor](https://github.com/Xueluoa1/ai-periph-monitor)，保留上游 MIT 许可、NOTICE 与第三方归属。新增的 RK / 雷柏适配仍处于保守验证阶段：接口识别不代表已经确认型号或能读到百分比。
 
 Windows 无线外设电量监测与配置工具，提供主界面、任务栏数字电量、桌面挂件和低电量提醒。针对已适配设备提供 DPI、回报率和部分灯光配置；另附独立的多品牌 HID 诊断工具。
 
@@ -28,7 +30,9 @@ Windows 无线外设电量监测与配置工具，提供主界面、任务栏数
 
 ## 下载与运行
 
-解压 `ai-periph-monitor-v1.0.6-portable.zip` 后运行 `无线外设电量监视器-v1.0.6.exe`，也可以直接运行单文件 EXE。[已发布版本](https://github.com/Xueluoa1/ai-periph-monitor/releases)
+此 fork 暂不发布 GitHub Release。要获取云构建的 Windows EXE：打开本仓库 GitHub 页面 → **Actions** → 选择 **Windows desktop build** → 打开成功的运行记录 → 下载 **rk-rapoo-windows-x64** artifact。PR 构建通常也可在对应 Actions run 下载；登录并具有仓库访问权限是 GitHub 下载 artifact 的前提。artifact 是便携 EXE，不是安装包。
+
+本地源码运行：`python app/launcher_main.py --ui`。上游仓库的历史发布版请访问 [Xueluoa1/ai-periph-monitor Releases](https://github.com/Xueluoa1/ai-periph-monitor/releases)；该下载不包含本 fork 的新改动。
 
 - 默认启动主界面和托盘；托盘、挂件及设备设置可在界面中管理。
 - `--ui` 打开主界面；`--tray` 启动托盘；`--widget` 启动挂件。
@@ -55,6 +59,15 @@ Windows 无线外设电量监测与配置工具，提供主界面、任务栏数
 ## 设备适配范围
 
 支持按型号、USB ID、接口及协议匹配，不是同品牌所有设备的通用驱动。识别品牌图标不代表已支持电量或设置。未知或异常回复不会伪装成有效百分比。
+
+### 本 fork 新增目标设备（未实机验证）
+
+| 接收器 ID | 精确 HID collection | 当前行为与边界 |
+| --- | --- | --- |
+| RK `258A:0150` | `FF02:0002`，Input/Output 各 20 字节 | 只尝试已提供参考中的 report `0x13` 身份命令 `0x05`；当前没有经目标实机确认的身份签名白名单，因此即使收到结构有效的六字节身份 payload，也不会发送电量命令 `0x4A`、显示型号或电量。先前实机观察为身份请求写入成功但 1 秒内无 Input Report。协议与身份都待实机确认。 |
+| 雷柏 `24AE:1870` | `FF00:0002`，Input 7 字节 | 仅被动监听，不主动写命令、不调用 Feature Report。仅当帧为 `BB B0`、byte 2 为 `01`、byte 5 为 `01/02` 且 byte 6 在 `1–100` 时，才按既有报告布局解码百分比与充电状态；其它报告不产生读数。此前观察到过一次 83% 事件，但后续复测也有无帧；本 fork 尚未实机复核，不能宣称稳定支持。 |
+
+软件/离线单元测试不等于实机验证。任何不完整、超时或不匹配回复都不会生成电量数值。
 
 - 11 月 26 日：新增因科特 G23、前行者 S9 系列、迈从 G75 V2 和机械师 M7 Pro 的无线电量查询。日志回放确认惠普 GT98 显示 95%，漫步者 G4 MAX 底座版显示 100%。ATK A9 Ultimate+ 增加身份查询超时后的备用读取路径，DPI 写入仍待实机验证。 [11 月 26 日适配说明](docs/适配说明-20261126.md)
 - 11 月 24 日构建包含两批更新。修复迈从 M HUB V3 状态 2 的电量被过滤，以及手动标定未使用选定报文类型的问题。新增 ATK A9 Ultimate+ 匹配身份后的 DPI 读写、HP GT98 精确签名电量查询，以及漫步者 G4 MAX 底座版电量候选查询。新增通道仍待实机回包验证。 新增漫步者 G5 Max、雷柏 VT3S V2、SONiX 共用接口、Hola87 Pro 和 VGN 大师三 1005 接收器的电量读取通道。雷蛇梭鱼 X 新增电压显示，退出临时查询通道后才接受结果。修正蓝牙断开提示，并停止对迈从 AX5 V2 尝试不匹配的查询。 型号、连接方式及测试边界见 [11 月 24 日适配说明](docs/适配说明-20261124.md) 和 [11 月 22 日适配说明](docs/适配说明-20261122.md)。
