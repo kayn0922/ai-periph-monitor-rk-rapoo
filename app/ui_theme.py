@@ -262,7 +262,17 @@ class Surface(tk.Canvas):
 
     def _content(self, _event=None):
         height = self.body.winfo_reqheight() + 2 * self.pad
-        if int(float(self.cget('height'))) != height:
+        current = self.cget('height')
+        try:
+            current_height = int(float(current))
+        except (TypeError, ValueError):
+            # Tk may report a screen-distance string (for example ``7c``)
+            # while a geometry change is pending; normalize through Tk itself.
+            try:
+                current_height = int(self.winfo_pixels(current))
+            except (tk.TclError, TypeError, ValueError):
+                current_height = -1
+        if current_height != height:
             self.configure(height=height)
 
     def _resize(self, event):

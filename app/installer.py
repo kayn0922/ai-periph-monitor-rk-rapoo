@@ -233,8 +233,19 @@ exit 1
 
 
 def remove_installed_files(directory, names):
-    if directory != Path(install_dir()) or directory.resolve() != directory:
+    expected = Path(install_dir())
+    # Compare canonical destinations so a Windows short-name alias is not
+    # mistaken for redirection. Protect both the owned folder and Programs
+    # parent, but allow LOCALAPPDATA itself to be a user-profile junction.
+    if os.path.normcase(os.path.abspath(directory)) != os.path.normcase(os.path.abspath(expected)):
         raise ValueError("安装目录已重定向，无法安全清理")
+    for probe in (directory, directory.parent):
+        try:
+            attributes = getattr(probe.lstat(), 'st_file_attributes', 0)
+        except FileNotFoundError:
+            attributes = 0
+        if attributes & 0x400:  # FILE_ATTRIBUTE_REPARSE_POINT (symlink/junction)
+            raise ValueError("安装目录已重定向，无法安全清理")
     files = set()
     for name in names:
         rel = Path(name)
