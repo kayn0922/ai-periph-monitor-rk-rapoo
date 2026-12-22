@@ -2,6 +2,7 @@
 import copy
 from contextlib import ExitStack
 import time
+import traceback
 import tkinter as tk
 from tkinter import ttk
 import unittest
@@ -105,7 +106,7 @@ class UISyncTests(unittest.TestCase):
             stack.enter_context(patch.object(my_devices, 'read_all', return_value=[]))
             root = my_devices.build_ui(); root.withdraw()
             errors = []
-            root.report_callback_exception = lambda *args: errors.append(str(args[1]))
+            root.report_callback_exception = lambda *args: errors.append(''.join(traceback.format_exception(*args)))
             stack.enter_context(patch.object(tc, 'ui_hwnd', return_value=root.winfo_id()))
             def pump():
                 end = time.monotonic() + 1.2

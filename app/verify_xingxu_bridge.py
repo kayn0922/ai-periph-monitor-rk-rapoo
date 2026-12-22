@@ -302,6 +302,7 @@ with ExitStack() as stack:
         import one_shot
         owner_ready = threading.Event()
         contender_ready = threading.Event()
+        publish_done = threading.Event()
         original = shared.acquisition_lock
         data = snapshot(reading(level=55))
         def publish():
@@ -311,13 +312,13 @@ with ExitStack() as stack:
                     if contender_ready.wait(10):
                         data['scanned_at'] = time.time()
                         shared.save_snapshot(data)
-                        # A silent caller might be using the cached snapshot to
-                        # republish an empty bridge. Publish once more after it
-                        # exits so this fixture only asserts lock reuse.
-                        contender_ready.wait(0.1)
-                        shared.save_snapshot(data)
+                        publish_done.set()
         def take_lock(timeout_ms=0):
+            # Model the collector that currently owns the cross-process lock.
+            # Publish the completed snapshot before releasing the lock so the
+            # waiting one-shot caller must reuse it instead of starting a scan.
             contender_ready.set()
+            self.assertTrue(publish_done.wait(5))
             return original(timeout_ms)
         with (tempfile.TemporaryDirectory() as tmp, patch.object(tc, 'DATA_DIR', tmp),
               patch.object(tc.USER32, 'PostMessageW', return_value=1),
