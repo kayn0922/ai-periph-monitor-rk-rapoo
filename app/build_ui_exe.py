@@ -41,7 +41,8 @@ def build(output_dir=None):
         raise RuntimeError(f'Tcl/Tk was not bundled. See {log_path}')
     target = output/f'无线外设电量监视器-v{VERSION}.exe'
     shutil.copy2(stage/'dist'/'DeviceBatteryViewerUI.exe', target)
-    print(target)
+    # Windows CI consoles may use cp1252, which cannot print the Chinese filename.
+    print(target.as_posix().encode('ascii', errors='backslashreplace').decode('ascii'))
     return target
 
 
