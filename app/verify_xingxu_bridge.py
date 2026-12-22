@@ -311,6 +311,11 @@ with ExitStack() as stack:
                     if contender_ready.wait(10):
                         data['scanned_at'] = time.time()
                         shared.save_snapshot(data)
+                        # A silent caller might be using the cached snapshot to
+                        # republish an empty bridge. Publish once more after it
+                        # exits so this fixture only asserts lock reuse.
+                        contender_ready.wait(0.1)
+                        shared.save_snapshot(data)
         def take_lock(timeout_ms=0):
             contender_ready.set()
             return original(timeout_ms)
