@@ -245,6 +245,7 @@ def acquisition_lock(timeout_ms=0):
 
 def collect(force=False, *, wait_for_publication=False):
     requested_at = time.time()
+    revision_before_wait = load_snapshot()['revision'] if wait_for_publication else ''
     with acquisition_lock(60_000 if wait_for_publication else 0) as acquired:
         previous = load_snapshot()
         if not acquired:
@@ -254,8 +255,11 @@ def collect(force=False, *, wait_for_publication=False):
         now = time.time()
         interval = max(1, int(tc.load_config().get('interval', 60)))
         age = now - previous['scanned_at']
+        published_while_waiting = (wait_for_publication and previous['revision']
+                                   and previous['revision'] != revision_before_wait)
         if previous['revision'] and ((not force and 0 <= age < interval)
-                                     or requested_at < previous['scanned_at'] <= now):
+                                     or published_while_waiting
+                                     or requested_at <= previous['scanned_at'] <= now):
             if wait_for_publication:
                 # Another collector completed while we waited. Reuse its reading
                 # and publish with this launcher's path and the current tray state.
