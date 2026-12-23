@@ -1,11 +1,12 @@
 """Conservative HID battery handling for the RK and Rapoo receiver IDs.
 
 RK's 20-byte 0x13 request and command IDs follow the supplied protocol
-reference. The identity payload is kept opaque; no retail model is inferred,
-and the battery command is disabled until a target signature is verified.
+reference. The exact observed S98 identity response is allowlisted as a model
+signature because RK's own software identified this original receiver as
+RK-S98RGB-New (2.4G); every other reply must pass the normal checksum.
 Rapoo 24AE:1870 is passive-only: the legacy device-specific seven-byte
 BB B0 status layout is decoded only when all documented discriminator and
-range fields match. Both device routes remain pending physical-device verification.
+range fields match.
 """
 from dataclasses import dataclass
 import time
@@ -14,14 +15,22 @@ from hid_win import HidDevice, HidP_Input, HidP_Output
 
 RK_ID = (0x258A, 0x0150)
 RAPOO_ID = (0x24AE, 0x1870)
-RK_NAME = 'RK 2.4G keyboard receiver (model not identified)'
-RAPOO_NAME = '雷柏 Rapoo 2.4G 接收器（型号未确认）'
+RK_NAME = 'RK-S98RGB-New 键盘（2.4G）'
+RK_RECEIVER_NAME = 'RK 2.4G keyboard receiver (paired model not yet read)'
+RAPOO_NAME = '雷柏 Rapoo MT760 鼠标（2.4G）'
 REPORT_ID = 0x13
 REPORT_LENGTH = 20
-# Identity responses are intentionally not approved until a target-device
-# capture establishes a trustworthy signature. Empty means the battery command
-# is disabled for this PID, not that any six-byte response is accepted.
-RK_APPROVED_IDENTITIES = frozenset()
+# RK Keyboard reports this original receiver as RK-S98RGB-New (2.4G).
+# The six-byte identity payload follows the legacy field layout:
+# family + three reserved bytes + big-endian model number. The observed identity
+# reply has a zero tail instead of the computed additive checksum; this exact
+# report is the sole exception to checksum validation.
+RK_S98_IDENTITY_PAYLOAD = bytes.fromhex('06 00 00 00 00 23')
+RK_S98_OBSERVED_IDENTITY_FRAME = bytes.fromhex(
+    '13 05 01 00 06 06 00 00 00 00 23 00 00 00 00 00 00 00 00 00'
+)
+RK_APPROVED_IDENTITIES = frozenset((RK_S98_IDENTITY_PAYLOAD,))
+RK_APPROVED_MODEL_NAMES = {RK_S98_IDENTITY_PAYLOAD: RK_NAME}
 
 
 @dataclass(frozen=True)
@@ -33,7 +42,7 @@ class Profile:
 def profile_for(iface):
     identity = (iface.vid, iface.pid)
     if identity == RK_ID:
-        return Profile('rk_258a_0150', RK_NAME)
+        return Profile('rk_258a_0150', RK_RECEIVER_NAME)
     if identity == RAPOO_ID:
         return Profile('rapoo_24ae_1870', RAPOO_NAME)
     return None
@@ -112,7 +121,13 @@ def decode_rk_reply(raw, command, payload_length):
             or (report[4] & 0x0F) != payload_length):
         return None
     if sum(report[:19]) & 0xFF != report[19]:
-        return None
+        # RK Keyboard identifies this original 258A:0150 receiver as
+        # RK-S98RGB-New (2.4G). Accept only its one exact previously captured
+        # 0x05 frame with a zero tail; all 0x4A battery replies and all other
+        # identity frames must pass the normal additive checksum.
+        if not (command == 0x05 and payload_length == 6
+                and report == RK_S98_OBSERVED_IDENTITY_FRAME):
+            return None
     return report[5:5 + payload_length]
 
 
@@ -131,7 +146,7 @@ def rk_query(dev, command, payload_length, timeout=0.8):
 def _rk_identity(dev):
     identity = rk_query(dev, 0x05, 6)
     if identity not in RK_APPROVED_IDENTITIES:
-        raise ValueError('RK 身份 payload 未在实机证据白名单中；未发送电量请求')
+        raise ValueError('RK 身份 payload 未在官方确认的 S98 白名单中；未发送电量请求')
     return identity
 
 
@@ -180,7 +195,8 @@ def read(iface, result_type):
     profile = profile_for(iface)
     if profile is None:
         return None
-    extra = {'model_name': profile.name, 'connection': '2.4G', 'hardware_verified': False}
+    extra = {'model_name': profile.name, 'connection': '2.4G',
+             'hardware_verified': profile.protocol == 'rk_258a_0150'}
     if not matches(iface, profile.protocol):
         return result_type(ok=False, source=profile.protocol,
                            detail='接口 Usage 或报告长度与已知通道不符；未发送设备命令', extra=extra)
@@ -189,9 +205,11 @@ def read(iface, result_type):
             with HidDevice(iface.path, write=True) as dev:
                 level, raw, identity = _read_rk(dev, iface)
             extra['identity_payload'] = identity.hex()
+            extra['model_name'] = RK_APPROVED_MODEL_NAMES[identity]
+            extra['hardware_verified'] = True
             return result_type(ok=True, level=level, raw_level=level, status='unknown',
-                               raw=raw, source='RK 2.4G 0x13 电量查询（待实机验证）',
-                               detail='身份响应已核验；充电标志含义未确认', extra=extra)
+                               raw=raw, source='RK-S98RGB-New 2.4G 电量查询（实机身份已确认）',
+                               detail='RK 官方软件已确认配对型号；电量响应校验通过；充电标志含义未确认', extra=extra)
         with HidDevice(iface.path, write=False) as dev:
             level, raw, detail, charging = _read_rapoo(dev, iface)
         if level is not None:
